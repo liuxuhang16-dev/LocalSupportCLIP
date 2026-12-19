@@ -17,25 +17,9 @@
 | OxfordPets | `oxford_pets` | `images` | `split_zhou_OxfordPets.json` |
 | Food101 | `food-101` | `images` | `split_zhou_Food101.json` |
 
+The remaining registry entry uses standard `train/<class-folder>/...` and `val/<class-folder>/...` directories under either `imagenet/images`, `ImageNet/images`, `imagenet`, `ImageNet`, or the supplied root. Its validation directory must already be arranged into the same class folders as training. TorchVision `meta.bin` can supply semantic class names. `--class-names` accepts a JSON `folder -> display name` mapping or a CSV with `folder,class_name` columns.
+
 The generated CSV columns are `split,path,label,class_name`. Split values are `train`, `validation`, or `test`; paths are relative to the user-supplied root; labels are contiguous integers. The builder verifies image existence, a consistent label/name map, and disjoint train and test paths. `--split-file` can select an alternate compatible CoOp JSON explicitly.
-
-### ImageNet
-
-Use matching `train/<class-folder>/` and `val/<class-folder>/` directories under `imagenet/images`, `ImageNet/images`, `imagenet`, `ImageNet`, or the supplied root. The builder checks name sources in order.
-
-1. An explicit `--class-names` file in CoOp TXT format, a JSON object mapping folders to names, or a CSV with `folder,class_name` columns.
-2. CoOp's `classnames.txt` beside the `images/` directory, then inside the directory containing `train/` and `val/`.
-3. TorchVision's `meta.bin` in the directory containing `train/` and `val/`.
-
-For CoOp TXT files, put one folder ID and its full display name on each line.
-
-```text
-n01440764 tench
-n01443537 goldfish
-n01484850 great white shark
-```
-
-The selected mapping must cover each class folder exactly once. Missing names and bare WordNet IDs are rejected before prompt generation.
 
 ## Constants cache
 
