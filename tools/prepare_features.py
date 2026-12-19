@@ -23,7 +23,7 @@ from local_support_clip.checkpoint import atomic_torch_save
 from local_support_clip.config import SHOTS, SUPPORT_SEEDS, load_config
 from local_support_clip.data import canonical_dataset, manifest_checksum, read_dataset_manifest
 from local_support_clip.projector import extract_native_projector, rn50_attention_pool_preprojection
-from local_support_clip.manifests import sample_support_rows
+from local_support_clip.manifests import sample_support_rows, validate_imagenet_name
 
 
 class Images(Dataset):
@@ -100,7 +100,10 @@ def main() -> int:
         class_mapping[label] = name
     support = sample_support_rows(rows, args.shots, args.seed)
     labels = sorted({r["label"] for r in train})
-    class_names = [next(r["class_name"] for r in train if r["label"] == label) for label in labels]
+    class_names = [class_mapping[label] for label in labels]
+    if dataset == "ImageNet":
+        # Older manifests may contain WordNet IDs in place of display names.
+        class_names = [validate_imagenet_name(name, str(label)) for label, name in zip(labels, class_names)]
 
     try:
         import clip

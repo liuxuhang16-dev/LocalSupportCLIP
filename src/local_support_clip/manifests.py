@@ -3,6 +3,7 @@ from __future__ import annotations
 import csv
 import json
 import random
+import re
 from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
@@ -107,17 +108,61 @@ def build_fgvc_manifest(data_root: Path, check_files: bool = True) -> list[dict]
     return _validate_rows(rows, data_root, check_files)
 
 
-def _read_class_names(path: Path | None) -> dict[str, str]:
-    if path is None:
-        return {}
-    if path.suffix.lower() == ".json":
-        obj = json.loads(path.read_text(encoding="utf-8"))
-        return {str(k): str(v) for k, v in obj.items()}
-    with path.open(newline="", encoding="utf-8") as handle:
-        rows = list(csv.DictReader(handle))
-    if not rows or not {"folder", "class_name"} <= set(rows[0]):
-        raise ValueError("class-name CSV requires folder,class_name")
-    return {row["folder"]: row["class_name"] for row in rows}
+def validate_imagenet_name(name: str, key: str) -> str:
+    """Reject missing display names and bare WordNet IDs before CLIP tokenization."""
+    name = name.strip() if isinstance(name, str) else ""
+    if not name.replace("_", " ").strip() or re.fullmatch(r"n[0-9]{8}", name, re.I):
+        raise ValueError(f"Invalid ImageNet name for {key}. Rebuild the manifest with semantic class names.")
+    return name
+
+
+def _read_class_names(path: Path) -> dict[str, str]:
+    def collect(pairs):
+        names = {}
+        for folder, name in pairs:
+            if not folder or not folder.strip() or folder.strip() in names:
+                raise ValueError(f"Missing or duplicate ImageNet folder {folder!r} in {path}")
+            names[folder.strip()] = name
+        return names
+
+    with path.open(newline="", encoding="utf-8-sig") as handle:
+        if path.suffix.lower() == ".json":
+            names = json.load(handle, object_pairs_hook=collect)
+            if not isinstance(names, dict):
+                raise ValueError("ImageNet JSON must map folder names to class names")
+            return names
+        if path.suffix.lower() == ".txt":
+            pairs = []
+            for number, line in enumerate(handle, 1):
+                if not line.strip():
+                    continue
+                fields = line.split(maxsplit=1)
+                if len(fields) != 2:
+                    raise ValueError(f"Expected folder and class name at {path} line {number}")
+                pairs.append(fields)
+            return collect(pairs)
+        rows = csv.DictReader(handle)
+        if not {"folder", "class_name"} <= set(rows.fieldnames or []):
+            raise ValueError("class-name CSV requires folder,class_name")
+        return collect((row["folder"], row["class_name"]) for row in rows)
+
+
+def _imagenet_names(base: Path, class_names: Path | None) -> dict[str, str]:
+    if class_names is not None:
+        return _read_class_names(class_names)
+    # CoOp keeps classnames.txt beside images/. TorchVision uses the image root.
+    roots = [base.parent, base] if base.name == "images" else [base]
+    for root in roots:
+        if (root / "classnames.txt").is_file():
+            return _read_class_names(root / "classnames.txt")
+    if (base / "meta.bin").is_file():
+        from torchvision.datasets.imagenet import load_meta_file
+        wnid_to_classes, _ = load_meta_file(base)
+        return {folder: classes[0] for folder, classes in wnid_to_classes.items() if classes}
+    raise FileNotFoundError(
+        "ImageNet requires CoOp classnames.txt, TorchVision meta.bin, or an explicit "
+        "--class-names mapping (TXT, JSON or CSV)."
+    )
 
 
 def build_imagenet_manifest(data_root: Path, class_names: Path | None = None,
@@ -133,17 +178,17 @@ def build_imagenet_manifest(data_root: Path, class_names: Path | None = None,
         raise ValueError("ImageNet train directory has no class folders")
     if any(not (val_root / folder).is_dir() for folder in folders):
         raise ValueError("ImageNet val must be arranged into the same class folders as train")
-    names = _read_class_names(class_names)
-    if class_names is None and (base / "meta.bin").is_file():
-        from torchvision.datasets.imagenet import load_meta_file
-        wnid_to_classes, _ = load_meta_file(base)
-        names = {folder: classes[0] for folder, classes in wnid_to_classes.items()}
+    names = _imagenet_names(base, class_names)
+    missing = set(folders) - set(names)
+    if missing:
+        raise ValueError(f"Missing ImageNet class names for {sorted(missing)[:3]}. Check --class-names.")
     unknown = set(names) - set(folders)
     if unknown:
         raise ValueError(f"class-name mapping contains unknown folders: {sorted(unknown)[:3]}")
+    names = {folder: validate_imagenet_name(names[folder], folder) for folder in folders}
     rows = []
     for label, folder in enumerate(folders):
-        display = names.get(folder, folder)
+        display = names[folder]
         for split, directory in (("train", train_root / folder), ("test", val_root / folder)):
             images = sorted(p for p in directory.rglob("*") if p.is_file() and p.suffix.lower() in IMAGE_SUFFIXES)
             if not images:

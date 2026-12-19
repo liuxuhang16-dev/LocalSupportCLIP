@@ -48,6 +48,7 @@ def make_dataset_fixtures(root: Path):
     for folder in ("n00000001","n00000002"):
         for split,count in (("train",2),("val",1)):
             for index in range(count): touch(image_root/split/folder/f"{index}.JPEG")
+    (image_root.parent / "classnames.txt").write_text("n00000002 goldfish\nn00000001 great white shark\n")
 
 class AcceptanceTests(unittest.TestCase):
     def test_all_eleven_dataset_adapters_and_reproducible_support(self):
@@ -61,13 +62,63 @@ class AcceptanceTests(unittest.TestCase):
                 self.assertEqual({r["label"] for r in sample_support_rows(rows,1,1)},{0,1})
                 train={r["path"] for r in rows if r["split"]=="train"}; test={r["path"] for r in rows if r["split"]=="test"}
                 self.assertFalse(train & test,dataset)
-    def test_imagenet_class_names_and_both_backbones(self):
+    def test_imagenet_coop_names_follow_folders_on_both_splits(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            make_dataset_fixtures(root)
+            rows = build_dataset_manifest("ImageNet", root)
+            for split in ("train", "test"):
+                self.assertEqual({r["label"]: r["class_name"] for r in rows if r["split"] == split},
+                                 {0: "great white shark", 1: "goldfish"})
+
+    def test_imagenet_explicit_names_override_coop(self):
         with tempfile.TemporaryDirectory() as td:
             root=Path(td); make_dataset_fixtures(root); names=root/"names.json"
             names.write_text(json.dumps({"n00000001":"alpha","n00000002":"beta"}))
             rows=build_dataset_manifest("ImageNet",root,class_names=names)
             self.assertEqual(sorted({r["class_name"] for r in rows}),["alpha","beta"])
-            self.assertEqual({"RN50","ViT-B/16"},{"RN50","ViT-B/16"})
+            csv_path = root / "names.csv"
+            csv_path.write_text("folder,class_name\nn00000001,alpha\nn00000002,beta\n")
+            self.assertEqual(build_dataset_manifest("ImageNet", root, class_names=csv_path), rows)
+
+    def test_imagenet_missing_names_and_torchvision_fallback(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            make_dataset_fixtures(root)
+            (root / "imagenet/classnames.txt").unlink()
+            with self.assertRaisesRegex(FileNotFoundError, "classnames.txt"):
+                build_dataset_manifest("ImageNet", root)
+            torch.save(({"n00000001": ("tench",), "n00000002": ("goldfish",)}, []),
+                       root / "imagenet/images/meta.bin")
+            rows = build_dataset_manifest("ImageNet", root)
+            self.assertEqual({r["class_name"] for r in rows}, {"tench", "goldfish"})
+
+    def test_imagenet_invalid_mappings_fail_before_prompting(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            make_dataset_fixtures(root)
+            path = root / "imagenet/classnames.txt"
+            for entry in ("", "n00000002   ", "n00000002 n00000002",
+                          "n00000002 fish\nn00000002 bird", "n00000002 fish\nn00000003 dog"):
+                with self.subTest(entry=entry):
+                    path.write_text("n00000001 shark\n" + entry)
+                    with self.assertRaises(ValueError):
+                        build_dataset_manifest("ImageNet", root)
+
+    def test_imagenet_legacy_manifest_rejected_before_clip_load(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "legacy.csv"
+            path.write_text("split,path,label,class_name\ntrain,a.jpg,0,n01443537\ntest,b.jpg,0,n01443537\n")
+            result = subprocess.run(
+                [sys.executable, str(ROOT / "tools/prepare_features.py"),
+                 "--config", str(ROOT / "configs/rn50.yaml"), "--dataset", "ImageNet",
+                 "--manifest", str(path), "--data-root", td, "--output-root", td,
+                 "--shots", "1", "--seed", "1", "--device", "cpu"],
+                capture_output=True, text=True,
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("Rebuild the manifest", result.stderr)
+
     def test_projector_location_and_full_clip_freeze(self):
         rn=RNModel(); w,b,name=extract_native_projector(rn,"RN50")
         self.assertEqual(name,"visual.attnpool.c_proj.weight"); self.assertEqual(tuple(w.shape),(1024,2048)); self.assertEqual(tuple(b.shape),(1024,))

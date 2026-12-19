@@ -46,7 +46,9 @@ python tools/build_manifest.py \
   --output /path/to/datasets/manifests/DATASET.csv
 ```
 
-The generated manifest contains `split,path,label,class_name`; paths are relative to `--data-root`, labels are contiguous, and train/test paths must be disjoint. An optional `--split-file` overrides a CoOp JSON split. An optional `--class-names` JSON mapping or `folder,class_name` CSV supplies display names for class-folder datasets. See `docs/formats.md` for directory conventions and formats.
+The generated manifest contains `split,path,label,class_name`. Paths are relative to `--data-root`, labels are contiguous, and train/test paths must be disjoint. An optional `--split-file` overrides a CoOp JSON split.
+
+For ImageNet, place CoOp's `classnames.txt` next to the `images/` directory, use TorchVision's `meta.bin`, or supply `--class-names` (TXT, JSON or CSV). Each folder needs a semantic name such as `goldfish`. If an older manifest contains WordNet IDs in the class-name column, rebuild it and regenerate the ImageNet feature caches before training. See [ImageNet directory and mapping formats](docs/formats.md#imagenet).
 
 Create frozen text prototypes, 300-view support features, and deterministic evaluation features:
 

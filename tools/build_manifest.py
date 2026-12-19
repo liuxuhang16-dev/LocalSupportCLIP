@@ -13,7 +13,7 @@ def main() -> int:
     p.add_argument("--dataset",required=True,choices=DATASETS)
     p.add_argument("--data-root",required=True); p.add_argument("--output",required=True)
     p.add_argument("--split-file",help="Optional CoOp split JSON override")
-    p.add_argument("--class-names",help="Optional ImageNet JSON mapping, or CSV with folder,class_name")
+    p.add_argument("--class-names",help="Override ImageNet names with CoOp TXT, JSON, or CSV (folder,class_name)")
     p.add_argument("--skip-file-check",action="store_true")
     a=p.parse_args()
     rows=build_dataset_manifest(a.dataset,a.data_root,split_file=a.split_file,
