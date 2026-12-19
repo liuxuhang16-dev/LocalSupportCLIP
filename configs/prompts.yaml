@@ -1,0 +1,18 @@
+ImageNet:
+  - "itap of a {}."
+  - "a bad photo of the {}."
+  - "a origami {}."
+  - "a photo of the large {}."
+  - "a {} in a video game."
+  - "art of the {}."
+  - "a photo of the small {}."
+SUN397: ["a photo of a {}."]
+DTD: ["{} texture."]
+Caltech101: ["a photo of a {}."]
+UCF101: ["a photo of a person doing {}."]
+Flowers102: ["a photo of a {}, a type of flower."]
+StanfordCars: ["a photo of a {}."]
+FGVCAircraft: ["a photo of a {}, a type of aircraft."]
+EuroSAT: ["a centered satellite photo of {}."]
+OxfordPets: ["a photo of a {}, a type of pet."]
+Food101: ["a photo of {}, a type of food."]

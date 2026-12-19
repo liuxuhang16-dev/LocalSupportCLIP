@@ -1,0 +1,16 @@
+name: scsg
+channels:
+  - pytorch
+  - nvidia
+  - defaults
+dependencies:
+  - python=3.8.20
+  - pytorch=2.4.1
+  - torchvision=0.19.1
+  - pytorch-cuda=12.1
+  - numpy=1.24.4
+  - pip
+  - pip:
+      - PyYAML==6.0.3
+      - Pillow==10.4.0
+      - clip @ git+https://github.com/openai/CLIP.git@a1d071733d7111c9c014f024669f959182114e33

@@ -1,0 +1,14 @@
+backbone: ViT-B/16
+num_views: 300
+adaptation_epochs: 300
+optimizer: Adam
+learning_rate: 0.0001
+adam_epsilon: 0.0001
+scheduler: CosineAnnealingLR
+tau: 100.0
+gamma: 0.1
+alpha_geo: 0.5
+c_prox: 1.0
+geometry_epsilon: 1.0e-12
+augmentation: RandomResizedCrop(scale=[0.5,1.0],bicubic)+RandomHorizontalFlip(0.5)+CLIPNormalize
+checkpoint_name: checkpoint_final.pt
